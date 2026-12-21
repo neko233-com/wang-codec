@@ -1,5 +1,7 @@
 # wang-codec
 
+English | [简体中文](README-CN.md)
+
 Pure Wang binary/text codecs for wire protocols, saves and IDs.
 
 - LEB128 varints: `Uleb128Hex` / `DecodeUleb128Hex`, `Sleb128Hex` / `DecodeSleb128Hex` with overflow guard and partial-read `Next`.
