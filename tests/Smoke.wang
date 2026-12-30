@@ -1,0 +1,7 @@
+import "../src/Codec.wang" as Codec;
+
+fn main() {
+    Io.Println(Codec.Uleb128Hex(624485));
+    Io.Println(Codec.Base58EncodeHex("00010966776006953d5567439e5e39f86a0d273beed61967f6"));
+    Io.Println(Codec.Base62EncodeHex("68656c6c6f"));
+}

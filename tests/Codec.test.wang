@@ -1,65 +1,110 @@
-import "../src/lib.wang" as c;
+import "../src/Codec.wang" as Codec;
 
 @Test
 fn uleb128_known_vectors() {
-    AssertEq(c.Uleb128Hex(0), "00");
-    AssertEq(c.Uleb128Hex(150), "9601");
-    AssertEq(c.Uleb128Hex(300), "ac02");
-    AssertEq(c.Uleb128Hex(624485), "e58e26");
-    AssertEq(c.Uleb128Hex(-1), "");
-    let r = c.DecodeUleb128Hex("e58e26");
+    AssertEq(Codec.Uleb128Hex(0), "00");
+    AssertEq(Codec.Uleb128Hex(150), "9601");
+    AssertEq(Codec.Uleb128Hex(300), "ac02");
+    AssertEq(Codec.Uleb128Hex(624485), "e58e26");
+    const r = Codec.DecodeUleb128Hex("e58e26");
     Assert(r.Ok); AssertEq(r.Value, 624485); AssertEq(r.Next, 6);
-    AssertEq(c.DecodeUleb128Hex("80").Ok, false);
+    AssertEq(Codec.DecodeUleb128Hex("80").Ok, false);
 }
 
 @Test
 fn sleb128_roundtrip_and_vectors() {
-    AssertEq(c.Sleb128Hex(0), "00");
-    AssertEq(c.Sleb128Hex(1), "01");
-    AssertEq(c.Sleb128Hex(-1), "7f");
-    AssertEq(c.Sleb128Hex(63), "3f");
-    AssertEq(c.Sleb128Hex(64), "c000");
-    AssertEq(c.Sleb128Hex(-64), "40");
-    AssertEq(c.Sleb128Hex(-65), "bf7f");
-    AssertEq(c.DecodeSleb128Hex("7f").Value, -1);
-    AssertEq(c.DecodeSleb128Hex("40").Value, -64);
-    AssertEq(c.DecodeSleb128Hex("bf7f").Value, -65);
+    AssertEq(Codec.Sleb128Hex(0), "00");
+    AssertEq(Codec.Sleb128Hex(1), "01");
+    AssertEq(Codec.Sleb128Hex(-1), "7f");
+    AssertEq(Codec.Sleb128Hex(63), "3f");
+    AssertEq(Codec.Sleb128Hex(64), "c000");
+    AssertEq(Codec.Sleb128Hex(-64), "40");
+    AssertEq(Codec.Sleb128Hex(-65), "bf7f");
+    AssertEq(Codec.DecodeSleb128Hex("7f").Value, -1);
+    AssertEq(Codec.DecodeSleb128Hex("40").Value, -64);
+    AssertEq(Codec.DecodeSleb128Hex("bf7f").Value, -65);
 }
 
 @Test
 fn zigzag_roundtrip() {
-    AssertEq(c.ZigZagEncode64(0), 0);
-    AssertEq(c.ZigZagEncode64(-1), 1);
-    AssertEq(c.ZigZagEncode64(1), 2);
-    AssertEq(c.ZigZagEncode64(-2), 3);
-    AssertEq(c.ZigZagEncode64(2147483647), 4294967294);
-    AssertEq(c.ZigZagDecode64(4294967294), 2147483647);
-    AssertEq(c.ZigZagDecode64(1), -1);
+    AssertEq(Codec.ZigZagEncode64(0), 0);
+    AssertEq(Codec.ZigZagEncode64(-1), 1);
+    AssertEq(Codec.ZigZagEncode64(1), 2);
+    AssertEq(Codec.ZigZagEncode64(-2), 3);
+    AssertEq(Codec.ZigZagEncode64(2147483647), 4294967294);
+    AssertEq(Codec.ZigZagDecode64(4294967294), 2147483647);
+    AssertEq(Codec.ZigZagDecode64(1), -1);
 }
 
 @Test
 fn base58_bitcoin_vector_and_errors() {
-    AssertEq(c.Base58EncodeHex("00010966776006953d5567439e5e39f86a0d273beed61967f6"), "16UwLL9Risc3QfPqBUvKofHmBQ7wMtjvM");
-    let d = c.Base58Decode("16UwLL9Risc3QfPqBUvKofHmBQ7wMtjvM");
+    AssertEq(Codec.Base58EncodeHex("00010966776006953d5567439e5e39f86a0d273beed61967f6"), "16UwLL9Risc3QfPqBUvKofHmBQ7wMtjvM");
+    const d = Codec.Base58Decode("16UwLL9Risc3QfPqBUvKofHmBQ7wMtjvM");
     Assert(d.Ok);
     AssertEq(Crypto.HexEncode(d.Bytes), "00010966776006953d5567439e5e39f86a0d273beed61967f6");
-    AssertEq(c.Base58EncodeHex(""), "");
-    AssertEq(c.Base58EncodeHex("00"), "1");
-    let bad = c.Base58Decode("0OIl");
+    AssertEq(Codec.Base58EncodeHex(""), "");
+    AssertEq(Codec.Base58EncodeHex("00"), "1");
+    const bad = Codec.Base58Decode("0OIl");
     AssertEq(bad.Ok, false); AssertEq(bad.ErrorAt, 0);
 }
 
 @Test
 fn base62_vectors_and_roundtrip() {
-    AssertEq(c.Base62EncodeHex("68656c6c6f"), "7tQLFHz");
-    AssertEq(c.Base62EncodeHex("000102030405"), "04iwreH");
-    AssertEq(c.Base62EncodeHex(""), "");
-    let d = c.Base62Decode("7tQLFHz");
+    AssertEq(Codec.Base62EncodeHex("68656c6c6f"), "7tQLFHz");
+    AssertEq(Codec.Base62EncodeHex("000102030405"), "04iwreH");
+    AssertEq(Codec.Base62EncodeHex(""), "");
+    const d = Codec.Base62Decode("7tQLFHz");
     Assert(d.Ok); AssertEq(Crypto.HexEncode(d.Bytes), "68656c6c6f");
-    let z = c.Base62Decode("01");
+    const z = Codec.Base62Decode("01");
     Assert(z.Ok); AssertEq(Crypto.HexEncode(z.Bytes), "0001");
-    let z2 = c.Base62Decode("0001");
+    const z2 = Codec.Base62Decode("0001");
     Assert(z2.Ok); AssertEq(Crypto.HexEncode(z2.Bytes), "00000001");
-    let bad = c.Base62Decode("a-b");
+    const bad = Codec.Base62Decode("a-b");
     AssertEq(bad.Ok, false); AssertEq(bad.ErrorAt, 1);
+}
+
+@Test
+fn FullWidthCanonicalLebAndZigZag() {
+    const max: uint64 = 18446744073709551615;
+    const signedMin: int64 = -9223372036854775807 - 1;
+    const signedMax: int64 = 9223372036854775807;
+    AssertEq(Codec.Uleb128Hex(max), "ffffffffffffffffff01");
+    const u = Codec.DecodeUleb128Hex("FFFFFFFFFFFFFFFFFF0100");
+    Assert(u.Ok); AssertEq(u.Value, max); AssertEq(u.Next, 20);
+    AssertEq(Codec.Sleb128Hex(signedMin), "8080808080808080807f");
+    AssertEq(Codec.Sleb128Hex(signedMax), "ffffffffffffffffff00");
+    const lo = Codec.DecodeSleb128Hex("8080808080808080807f00");
+    const hi = Codec.DecodeSleb128Hex("FFFFFFFFFFFFFFFFFF00");
+    Assert(lo.Ok); Assert(hi.Ok); AssertEq(lo.Value, signedMin); AssertEq(hi.Value, signedMax); AssertEq(lo.Next, 20);
+    AssertEq(Codec.ZigZagEncode64(signedMin), max); AssertEq(Codec.ZigZagDecode64(max), signedMin);
+    AssertEq(Codec.ZigZagDecode64(max - 1), signedMax);
+}
+@Test
+fn CanonicalLebErrorsAndPartialPositions() {
+    AssertEq(Codec.DecodeUleb128Hex("8000").Error, "noncanonical_varint");
+    AssertEq(Codec.DecodeUleb128Hex("ffffffffffffffffff02").Error, "overflow_varint");
+    AssertEq(Codec.DecodeUleb128Hex("80").Next, -1);
+    AssertEq(Codec.DecodeSleb128Hex("ff7f").Error, "noncanonical_varint");
+    AssertEq(Codec.DecodeSleb128Hex("8000").Error, "noncanonical_varint");
+    AssertEq(Codec.DecodeSleb128Hex("80808080808080808001").Error, "overflow_varint");
+    AssertEq(Codec.DecodeSleb128Hex("8080808080808080807e").Error, "overflow_varint");
+    AssertEq(Codec.DecodeSleb128Hex("808080808080808080").Error, "truncated_varint");
+    AssertEq(Codec.DecodeSleb128Hex("80zz").Error, "invalid_hex");
+    AssertEq(Codec.DecodeSleb128Hex("0").Error, "invalid_hex");
+    AssertEq(Codec.DecodeSleb128Hex("7fzz").Next, 2);
+}
+@Test
+fn BoundedBaseXAndMalformedHex() {
+    const empty = Codec.TryBase58EncodeHex("", 0); Assert(empty.Ok); AssertEq(empty.Text, "");
+    Assert(!Codec.TryBase58EncodeHex("0", 1).Ok);
+    AssertEq(Codec.TryBase62EncodeHex("zz", 1).Code, "invalid_character");
+    AssertEq(Codec.TryBase58EncodeHex("0001", 1).Code, "limit_exceeded");
+    AssertEq(Codec.TryBase62EncodeHex("00", 4097).Code, "invalid_limit");
+    const exact = Codec.TryBase58EncodeHex("0001", 2); Assert(exact.Ok); AssertEq(exact.Text, "12");
+    const decoded = Codec.Base58DecodeLimited("12", 2, 2); Assert(decoded.Ok); AssertEq(Crypto.HexEncode(decoded.Bytes), "0001");
+    AssertEq(Codec.Base58DecodeLimited("12", 1, 2).Code, "limit_exceeded");
+    AssertEq(Codec.Base58DecodeLimited("12", 2, 1).Code, "limit_exceeded");
+    AssertEq(Codec.Base62DecodeLimited("00", 1, 2).Code, "limit_exceeded");
+    AssertEq(Codec.Base62DecodeLimited("a-b", 3, 3).ErrorAt, 1);
+    AssertEq(Codec.Base62DecodeLimited("0", 1, 8193).Code, "invalid_limit");
 }

@@ -2,12 +2,9 @@
 
 [English](README.md) | 简体中文
 
-用于线协议、存档和 ID 的纯 Wang 二进制/文本编解码器。
+- Uleb128Hex(uint64)/DecodeUleb128Hex 和 ZigZagEncode64(int64)->uint64、ZigZagDecode64(uint64)->int64 复用精确 Varint 依赖，支持完整整数域。Sleb128Hex/DecodeSleb128Hex 支持 int64 最小/最大值。只接受最短规范 LEB，拒绝溢出、截断、超长及已消费的非法 hex；失败 Error、Next=-1；成功 Next 是 hex 字符数（不是字节数），未消费后缀不校验，奇数长度拒绝。
+- Base58 Bitcoin 字母表及 Base62 0-9A-Za-z 保留全部前导零。TryBase58EncodeHex/TryBase62EncodeHex 结构化 Ok/Text/Code/ErrorAt，验证完整偶数长度 hex；字符串便捷接口失败/空输入均为空，非可信输入使用 Try。
+- Base58DecodeLimited/Base62DecodeLimited 调用方显式选择 0..4096 解码字节及 0..8192 输入字符预算；超限错误、不返回部分结果。便捷接口使用硬上限。非法 ASCII 字符/hex 报首个错误索引，超限 -1。O(n²) 算法适合 ID/key/token，不面向大型数据。
+- 精确依赖：Varint b896a5717d09bc6718811b6d2b7c9575ebf692c4、ByteCodec e5fda831df8bcdfb8f518cdf58fb2223ad042fce。
 
-- LEB128 varint：`Uleb128Hex` / `DecodeUleb128Hex`、`Sleb128Hex` / `DecodeSleb128Hex`，带溢出保护与部分读取 `Next`。
-- ZigZag：`ZigZagEncode64` / `ZigZagDecode64`。
-- Base58（Bitcoin 字母表），保留前导零：`Base58EncodeHex` / `Base58Decode`。
-- Base62（`0-9A-Za-z`），保留前导零：`Base62EncodeHex` / `Base62Decode`。
-- 解码器返回 `Ok`、`Bytes` 和 `ErrorAt`；非法字符会在第一个错误下标处失败。
-
-限制：完整 10 字节 int64 极值的 SLEB128 因子会溢出有符号 int64 运算（9 字节 LEB 范围内精确）；BaseX 编解码使用 O(n^2) 字节除法，适用于 key/token，不面向 MB 级大块数据。
+消费者使用 PascalCase 依赖名及 import `Codec`，发行包名不变。main 0.2.0 更正旧 API/非法输入；历史标签不变。实际 CWANG=0 严格编译器 19f2689062bb 检查根、测试与 smoke，VM 8/8，没有新增原生/跨平台承诺。

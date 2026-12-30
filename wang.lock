@@ -1,0 +1,15 @@
+version = 2
+
+[[packages]]
+name = "Varint"
+git = "https://github.com/neko233-com/wang-varint"
+selector = "branch"
+tag = "main"
+commit = "b896a5717d09bc6718811b6d2b7c9575ebf692c4"
+
+[[packages]]
+name = "ByteCodec"
+git = "https://github.com/neko233-com/wang-bytes"
+selector = "branch"
+tag = "main"
+commit = "e5fda831df8bcdfb8f518cdf58fb2223ad042fce"

@@ -1,0 +1,224 @@
+// Pure canonical LEB128/ZigZag and bounded Base58/Base62.
+import Varint;
+import BaseEnc;
+
+const MaxBaseXBytes: int32 = 4096;
+const MaxBaseXText: int32 = 8192;
+
+pub class Decoded {
+    Ok: bool;
+    Bytes: bytes;
+    ErrorAt: int64;
+    Code: string;
+}
+
+pub class EncodedText {
+    Ok: bool;
+    Text: string;
+    ErrorAt: int64;
+    Code: string;
+}
+
+fn Fail(at: int64, code: string) -> Decoded {
+    return new Decoded { Ok: false, Bytes: Bytes.New(0), ErrorAt: at, Code: code };
+}
+
+fn HexDigit(v: int32) -> string {
+    const digits = "0123456789abcdef";
+    return digits.Substr(v, 1);
+}
+
+fn AppendByte(acc: string, b: int32) -> string {
+    return acc + HexDigit((b / 16) % 16) + HexDigit(b % 16);
+}
+
+pub fn Uleb128Hex(value: uint64) -> string { return Varint.EncodeUnsigned(value); }
+
+// Signed LEB128 for every int64, using floor division without overflowing.
+pub fn Sleb128Hex(value: int64) -> string {
+    var v = value;
+    var out = "";
+    while (true) {
+        var b = (v % 128) as int32;
+        if (b < 0) { b += 128; }
+        var next = v / 128;
+        if (v % 128 != 0 && v < 0) { next -= 1; }
+        const bit6 = b / 64;
+        const done = (next == 0 && bit6 == 0) || (next == -1 && bit6 == 1);
+        v = next;
+        if (!done) { b += 128; }
+        out = AppendByte(out, b);
+        if (done) { break; }
+    }
+    return out;
+}
+
+pub class UnsignedVarintResult {
+    Ok: bool;
+    Value: uint64;
+    Next: int64;
+    Error: string;
+}
+pub class VarintResult {
+    Ok: bool;
+    Value: int64;
+    Next: int64;
+    Error: string;
+}
+
+pub fn DecodeUleb128Hex(hex: string) -> UnsignedVarintResult {
+    const r = Varint.DecodeUnsigned(hex, 0);
+    if (!r.Ok) { return new UnsignedVarintResult { Ok: false, Value: 0, Next: -1, Error: r.Error }; }
+    return new UnsignedVarintResult { Ok: true, Value: r.Value, Next: (r.Next as int64) * 2, Error: "" };
+}
+
+fn SignedBits(value: uint64) -> int64 {
+    const high: uint64 = 9223372036854775807;
+    const maximum: uint64 = 18446744073709551615;
+    if (value <= high) { return value as int64; }
+    return -1 - ((maximum - value) as int64);
+}
+
+fn SignedError(code: string) -> VarintResult {
+    return new VarintResult { Ok: false, Value: 0, Next: -1, Error: code };
+}
+
+pub fn DecodeSleb128Hex(hex: string) -> VarintResult {
+    if (hex.Len() % 2 != 0 || hex.Len() > 2147483647) { return SignedError("invalid_hex"); }
+    const maximum: uint64 = 18446744073709551615;
+    var bits: uint64 = 0;
+    var factor: uint64 = 1;
+    var previous: int32 = 0;
+    var count: int32 = 0;
+    while (count < 10 && count * 2 + 1 < hex.Len()) {
+        const raw = BaseEnc.hex_decode_window(hex.Substr(count * 2, 2).AsBytes(), 0, 2, 1);
+        if (!raw.ok) { return SignedError("invalid_hex"); }
+        const b: int32 = raw.data[0];
+        if (count == 9 && b != 0 && b != 127) { return SignedError("overflow_varint"); }
+        if (count == 9) {
+            if (b == 127) { bits += factor; }
+        } else { bits += ((b % 128) as uint64) * factor; }
+        if (b < 128) {
+            if (count > 0 && ((b == 0 && previous < 64) || (b == 127 && previous >= 64))) {
+                return SignedError("noncanonical_varint");
+            }
+            if (count < 9 && b >= 64) { bits += maximum - (factor * 128 - 1); }
+            return new VarintResult { Ok: true, Value: SignedBits(bits), Next: ((count + 1) as int64) * 2, Error: "" };
+        }
+        previous = b % 128;
+        count += 1;
+        if (count < 10) { factor *= 128; }
+    }
+    return SignedError("truncated_varint");
+}
+
+pub fn ZigZagEncode64(v: int64) -> uint64 { return Varint.ZigZagEncode(v); }
+pub fn ZigZagDecode64(z: uint64) -> int64 { return Varint.ZigZagDecode(z); }
+
+fn DigitValue(alphabet: string, ch: string) -> int32 {
+    var i: int32 = 0;
+    while (i < alphabet.Len()) {
+        if (alphabet.Substr(i, 1) == ch) { return i; }
+        i += 1;
+    }
+    return -1;
+}
+
+fn BaseXEncode(data: bytes, alphabet: string) -> string {
+    if (data.Len() == 0) { return ""; }
+    const base = alphabet.Len() as int32;
+    var work = Bytes.New(data.Len());
+    var i: int32 = 0;
+    while (i < data.Len()) { work[i] = data[i]; i += 1; }
+    var zeros: int32 = 0;
+    while (zeros < work.Len() && (work[zeros] as int32) == 0) { zeros += 1; }
+    const digits: List<int32> = List.New();
+    var start = zeros;
+    while (start < work.Len()) {
+        var rem = 0;
+        i = start;
+        while (i < work.Len()) {
+            const cur = rem * 256 + (work[i] as int32);
+            work[i] = cur / base;
+            rem = cur % base;
+            i += 1;
+        }
+        digits.Push(rem);
+        while (start < work.Len() && (work[start] as int32) == 0) { start += 1; }
+    }
+    var out = "";
+    i = 0;
+    while (i < zeros) { out = out + alphabet.Substr(0, 1); i += 1; }
+    i = digits.Len() - 1;
+    while (i >= 0) {
+        out = out + alphabet.Substr(digits.Get(i), 1);
+        i -= 1;
+    }
+    return out;
+}
+
+fn BaseXDecode(text: string, alphabet: string, maxBytes: int32, maxText: int32) -> Decoded {
+    if (maxBytes < 0 || maxBytes > MaxBaseXBytes || maxText < 0 || maxText > MaxBaseXText) { return Fail(-1, "invalid_limit"); }
+    if (text.Len() > maxText) { return Fail(-1, "limit_exceeded"); }
+    var at: int32 = 0;
+    while (at < text.Len()) { if (DigitValue(alphabet, text.Substr(at, 1)) < 0) { return Fail(at as int64, "invalid_character"); } at += 1; }
+    const base = alphabet.Len() as int64;
+    var zeros: int64 = 0;
+    while (zeros < text.Len() && text.Substr(zeros as int32, 1) == alphabet.Substr(0, 1)) { zeros += 1; }
+    if (zeros > maxBytes as int64) { return Fail(-1, "limit_exceeded"); }
+    const rev: List<int32> = List.New();
+    var pos = zeros;
+    while (pos < text.Len()) {
+        const ch = text.Substr(pos as int32, 1);
+        const digit = DigitValue(alphabet, ch);
+        if (digit < 0) { return Fail(pos, "invalid_character"); }
+        var carry: int64 = digit as int64;
+        var i: int64 = 0;
+        while (i < rev.Len() || carry > 0) {
+            var cur = carry;
+            if (i < rev.Len()) {
+                cur += (rev.Get(i as int32) as int64) * base;
+                rev.Set(i as int32, (cur % 256) as int32);
+            } else {
+                if (zeros + rev.Len() as int64 >= maxBytes as int64) { return Fail(-1, "limit_exceeded"); }
+                rev.Push((cur % 256) as int32);
+            }
+            carry = cur / 256;
+            i += 1;
+        }
+        pos += 1;
+    }
+    var digitsCount = rev.Len() as int64;
+    while (digitsCount > 0 && rev.Get((digitsCount - 1) as int32) == 0) { digitsCount -= 1; }
+    const out = Bytes.New((zeros + digitsCount) as int32);
+    var idx: int64 = 0;
+    while (idx < digitsCount) {
+        out[(zeros + idx) as int32] = rev.Get((digitsCount - 1 - idx) as int32);
+        idx += 1;
+    }
+    return new Decoded { Ok: true, Bytes: out, ErrorAt: -1, Code: "" };
+}
+
+fn EncodeHexLimited(hex: string, alphabet: string, maxBytes: int32) -> EncodedText {
+    if (maxBytes < 0 || maxBytes > MaxBaseXBytes) { return new EncodedText { Ok: false, Text: "", ErrorAt: -1, Code: "invalid_limit" }; }
+    if (hex.Len() > maxBytes * 2) { return new EncodedText { Ok: false, Text: "", ErrorAt: -1, Code: "limit_exceeded" }; }
+    const decoded = BaseEnc.hex_decode_window(hex.AsBytes(), 0, hex.Len() as int32, maxBytes);
+    if (!decoded.ok) { return new EncodedText { Ok: false, Text: "", ErrorAt: decoded.at as int64, Code: decoded.code }; }
+    return new EncodedText { Ok: true, Text: BaseXEncode(decoded.data, alphabet), ErrorAt: -1, Code: "" };
+}
+pub fn TryBase58EncodeHex(hex: string, maxBytes: int32) -> EncodedText {
+    return EncodeHexLimited(hex, "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz", maxBytes);
+}
+pub fn TryBase62EncodeHex(hex: string, maxBytes: int32) -> EncodedText {
+    return EncodeHexLimited(hex, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", maxBytes);
+}
+pub fn Base58EncodeHex(hex: string) -> string { return TryBase58EncodeHex(hex, MaxBaseXBytes).Text; }
+pub fn Base62EncodeHex(hex: string) -> string { return TryBase62EncodeHex(hex, MaxBaseXBytes).Text; }
+pub fn Base58DecodeLimited(text: string, maxBytes: int32, maxText: int32) -> Decoded {
+    return BaseXDecode(text, "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz", maxBytes, maxText);
+}
+pub fn Base62DecodeLimited(text: string, maxBytes: int32, maxText: int32) -> Decoded {
+    return BaseXDecode(text, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", maxBytes, maxText);
+}
+pub fn Base58Decode(text: string) -> Decoded { return Base58DecodeLimited(text, MaxBaseXBytes, MaxBaseXText); }
+pub fn Base62Decode(text: string) -> Decoded { return Base62DecodeLimited(text, MaxBaseXBytes, MaxBaseXText); }

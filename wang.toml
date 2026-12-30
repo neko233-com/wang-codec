@@ -1,8 +1,9 @@
 [package]
 name = "wang-codec"
-version = "0.1.0"
-entry = "src/lib.wang"
+version = "0.2.0"
+entry = "src/Codec.wang"
 description = "Pure Wang varint/zigzag and Base58/Base62 binary-to-text codecs"
 authors = ["Neko"]
 
 [dependencies]
+Varint = { git = "https://github.com/neko233-com/wang-varint", branch = "main" }
